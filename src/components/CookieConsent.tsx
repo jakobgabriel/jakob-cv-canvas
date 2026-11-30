@@ -3,125 +3,87 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { X, Cookie, Shield, BarChart3, Settings } from 'lucide-react';
+import { X, Cookie, Shield, BarChart3 } from 'lucide-react';
 import { CookieManager } from '@/lib/cookieManager';
-import { GoogleAnalytics } from '@/lib/googleAnalytics';
+import { applyConsent } from '@/lib/consent';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useAnalytics } from '@/hooks/useAnalytics';
+import { LegalLinks } from '@/components/LegalLinks';
 
-interface CookieConsentProps {
-  onAccept?: () => void;
-  onDecline?: () => void;
-}
-
-export const CookieConsent = ({ onAccept, onDecline }: CookieConsentProps) => {
+/**
+ * First-visit consent banner.
+ *
+ * - Nothing optional loads before a choice: GA is only injected by
+ *   applyConsent(true).
+ * - Accept and Reject are the same size and style, so rejecting is exactly as
+ *   easy as accepting.
+ * - The analytics switch starts off. A pre-ticked box is not valid consent
+ *   (CJEU Planet49, BGH Cookie-Einwilligung II), and "Save choices" used to
+ *   opt people in who never touched it.
+ * - The banner does not block the page, so the privacy policy and Impressum
+ *   stay readable before a decision.
+ */
+export const CookieConsent = () => {
   const [isVisible, setIsVisible] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const [analyticsEnabled, setAnalyticsEnabled] = useState(true);
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
   const { t } = useLanguage();
-  const { trackConsentAction } = useAnalytics();
 
   useEffect(() => {
-    // Show consent banner if user hasn't made ANY decision yet
-    if (!CookieManager.hasConsentDecision()) {
-      setIsVisible(true);
-    }
+    const sync = () => setIsVisible(!CookieManager.hasConsentDecision());
+    sync();
+    // A choice made through the footer's settings link also closes the banner.
+    return CookieManager.subscribe(sync);
   }, []);
 
-  const handleAccept = () => {
-    trackConsentAction('accept');
-    CookieManager.setConsent(true);
-    CookieManager.setPreferences({ 
-      essential: true, 
-      analytics: analyticsEnabled 
-    });
-    
-    // Enable Google Analytics and initialize session if analytics is enabled
-    if (analyticsEnabled) {
-      GoogleAnalytics.enable();
-      CookieManager.initializeSession();
-    }
-    
+  const decide = (analytics: boolean) => {
+    applyConsent(analytics);
     setIsVisible(false);
-    onAccept?.();
-  };
-
-  const handleDecline = () => {
-    trackConsentAction('decline');
-    CookieManager.setConsent(false);
-    CookieManager.setPreferences({ 
-      essential: true, 
-      analytics: false 
-    });
-    
-    // Disable Google Analytics
-    GoogleAnalytics.disable();
-    
-    setIsVisible(false);
-    onDecline?.();
-  };
-
-  const handleCustomize = () => {
-    trackConsentAction('customize');
-    CookieManager.setConsent(true);
-    CookieManager.setPreferences({ 
-      essential: true, 
-      analytics: analyticsEnabled 
-    });
-    
-    // Enable/disable Google Analytics and session based on user choice
-    if (analyticsEnabled) {
-      GoogleAnalytics.enable();
-      CookieManager.initializeSession();
-    } else {
-      GoogleAnalytics.disable();
-    }
-    
-    setIsVisible(false);
-    onAccept?.();
-  };
-
-  const handleClose = () => {
-    // Close button acts as decline (GDPR best practice)
-    handleDecline();
   };
 
   if (!isVisible) return null;
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-4 md:w-96">
+    <div
+      className="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-4 md:w-96"
+      role="region"
+      aria-label={t('cookies.title')}
+    >
       <Card className="p-4 border shadow-professional bg-card/95 backdrop-blur-sm">
         <div className="flex items-start justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Cookie className="w-5 h-5 text-primary" />
-            <h3 className="font-medium text-sm">{t('cookies.title')}</h3>
+            <Cookie className="w-5 h-5 text-primary" aria-hidden="true" />
+            <h2 className="font-medium text-sm">{t('cookies.title')}</h2>
           </div>
           <Button
             variant="ghost"
             size="sm"
-            onClick={handleClose}
+            onClick={() => decide(false)}
             className="h-6 w-6 p-0"
+            aria-label={t('cookies.close')}
+            title={t('cookies.close')}
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </Button>
         </div>
 
-        <p className="text-sm text-muted-foreground mb-4">
-          {t('cookies.description')}
+        <p className="text-sm text-muted-foreground mb-2">{t('cookies.description')}</p>
+        <p className="text-xs text-muted-foreground mb-4">
           {!showDetails && (
-            <button 
-              onClick={() => setShowDetails(!showDetails)}
-              className="text-primary hover:underline ml-1"
+            <button
+              onClick={() => setShowDetails(true)}
+              className="text-primary hover:underline mr-3"
+              aria-expanded={false}
             >
               {t('cookies.learnMore')}
             </button>
           )}
+          <LegalLinks />
         </p>
 
         {showDetails && (
           <div className="mb-4 space-y-3 text-sm">
             <div className="flex items-start gap-2">
-              <Shield className="w-4 h-4 text-green-600 dark:text-green-400 mt-0.5 flex-shrink-0" />
+              <Shield className="w-4 h-4 text-green-600 dark:text-green-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
               <div className="flex-1">
                 <div className="font-medium">{t('cookies.essential.title')}</div>
                 <div className="text-muted-foreground text-xs">
@@ -130,17 +92,20 @@ export const CookieConsent = ({ onAccept, onDecline }: CookieConsentProps) => {
               </div>
               <Badge variant="secondary" className="text-xs">{t('cookies.required')}</Badge>
             </div>
-            
+
             <div className="flex items-start gap-2">
-              <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
+              <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
               <div className="flex-1">
-                <div className="font-medium">{t('cookies.analytics.title')}</div>
+                <label htmlFor="cookie-banner-analytics" className="font-medium">
+                  {t('cookies.analytics.title')}
+                </label>
                 <div className="text-muted-foreground text-xs">
                   {t('cookies.analytics.description')}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Switch 
+                <Switch
+                  id="cookie-banner-analytics"
                   checked={analyticsEnabled}
                   onCheckedChange={setAnalyticsEnabled}
                   className="scale-75"
@@ -149,9 +114,10 @@ export const CookieConsent = ({ onAccept, onDecline }: CookieConsentProps) => {
               </div>
             </div>
 
-            <button 
+            <button
               onClick={() => setShowDetails(false)}
               className="text-primary hover:underline text-xs"
+              aria-expanded={true}
             >
               {t('cookies.showLess')}
             </button>
@@ -159,33 +125,23 @@ export const CookieConsent = ({ onAccept, onDecline }: CookieConsentProps) => {
         )}
 
         <div className="flex gap-2">
-          <Button
-            onClick={handleAccept}
-            size="sm"
-            className="flex-1 h-8"
-          >
-            {t('cookies.acceptAll') || 'Accept All'}
+          <Button onClick={() => decide(false)} size="sm" className="flex-1 h-8">
+            {t('cookies.decline')}
           </Button>
-          {showDetails && (
-            <Button
-              onClick={handleCustomize}
-              variant="outline"
-              size="sm"
-              className="flex-1 h-8"
-            >
-              <Settings className="w-3 h-3 mr-1" />
-              {t('cookies.savePreferences') || 'Save Choices'}
-            </Button>
-          )}
-          <Button
-            onClick={handleDecline}
-            variant="outline"
-            size="sm"
-            className="flex-1 h-8"
-          >
-            {t('cookies.decline') || 'Essential Only'}
+          <Button onClick={() => decide(true)} size="sm" className="flex-1 h-8">
+            {t('cookies.acceptAll')}
           </Button>
         </div>
+        {showDetails && (
+          <Button
+            onClick={() => decide(analyticsEnabled)}
+            variant="outline"
+            size="sm"
+            className="w-full h-8 mt-2"
+          >
+            {t('cookies.savePreferences')}
+          </Button>
+        )}
       </Card>
     </div>
   );

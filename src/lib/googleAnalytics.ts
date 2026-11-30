@@ -63,6 +63,9 @@ export class GoogleAnalytics {
     if (this.isDoNotTrack || !this.isInitialized) return;
     if (this.isEnabled || !this.trackingId) return;
 
+    // Lift the kill switch a previous withdrawal in this session may have set.
+    (window as any)[`ga-disable-${this.trackingId}`] = false;
+
     // Load Google Analytics script only after consent
     const script = document.createElement("script");
     script.async = true;
@@ -86,7 +89,7 @@ export class GoogleAnalytics {
       // Lax, not None. A first-party analytics cookie has no reason to be
       // sent on cross-site requests, and None widened that unnecessarily.
       cookie_flags: "SameSite=Lax;Secure",
-      cookie_expires: 31536000, // 1 year — was 2, beyond usual GDPR guidance
+      cookie_expires: 15552000, // 180 days, matching how long the consent itself lasts
       send_page_view: true, // GA sends the initial page view itself
     });
 
@@ -96,24 +99,59 @@ export class GoogleAnalytics {
     // one, and calling both double-counted every visit.
   }
 
-  // Disable Google Analytics and revoke consent
+  /**
+   * Revoke consent. Updating consent mode alone is not enough once gtag.js
+   * is on the page: with analytics_storage denied it still sends cookieless
+   * pings to Google, and the _ga cookies it already set stay behind. So this
+   * also sets Google's documented per-property kill switch and deletes the
+   * cookies.
+   */
   static disable(): void {
-    if (!this.isInitialized) this.init();
-    if (!this.isInitialized || typeof window.gtag !== "function") {
-      this.isEnabled = false;
-      return;
+    if (typeof window === "undefined") return;
+    if (this.trackingId) {
+      (window as any)[`ga-disable-${this.trackingId}`] = true;
     }
 
-    window.gtag("consent", "update", {
-      ad_storage: "denied",
-      ad_user_data: "denied",
-      ad_personalization: "denied",
-      analytics_storage: "denied",
-      functionality_storage: "denied",
-      personalization_storage: "denied",
-    });
+    if (this.isInitialized && typeof window.gtag === "function") {
+      window.gtag("consent", "update", {
+        ad_storage: "denied",
+        ad_user_data: "denied",
+        ad_personalization: "denied",
+        analytics_storage: "denied",
+        functionality_storage: "denied",
+        personalization_storage: "denied",
+      });
+    }
 
+    this.deleteCookies();
     this.isEnabled = false;
+  }
+
+  /**
+   * Delete GA's cookies (_ga, _ga_<container>, and the legacy _gid/_gat).
+   * GA sets them on the widest domain it can, so try the bare host and every
+   * parent domain; deleting with a domain that never matched is a no-op.
+   */
+  static deleteCookies(): void {
+    if (typeof document === "undefined") return;
+    const names = document.cookie
+      .split(";")
+      .map((c) => c.split("=")[0].trim())
+      .filter((n) => n === "_ga" || n.startsWith("_ga_") || n === "_gid" || n.startsWith("_gat"));
+    if (names.length === 0) return;
+
+    const parts = window.location.hostname.split(".");
+    const domains = [""];
+    for (let i = 0; i < parts.length - 1; i++) {
+      const d = parts.slice(i).join(".");
+      domains.push(`; domain=${d}`, `; domain=.${d}`);
+    }
+    const expired = "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    for (const name of names) {
+      for (const domain of domains) {
+        document.cookie = `${name}${expired}${domain}`;
+      }
+    }
   }
 
   // Track page views (only if enabled)

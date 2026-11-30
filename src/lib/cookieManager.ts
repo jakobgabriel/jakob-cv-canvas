@@ -1,15 +1,38 @@
 import Cookies from "js-cookie";
 
-// Cookie consent and tracking utilities
-export class CookieManager {
-  private static readonly CONSENT_COOKIE = "user-consent";
-  private static readonly TRACKING_COOKIE = "user-tracking";
-  private static readonly PREFERENCES_COOKIE = "user-preferences";
+/**
+ * The visitor's consent decision, stored in a single strictly-necessary
+ * cookie. Version and timestamp are kept so the decision can be evidenced
+ * (Art. 7(1) GDPR) and so a change to the banner — new tool, new purpose —
+ * re-asks everyone by bumping CONSENT_VERSION.
+ */
+export interface ConsentRecord {
+  v: number;
+  ts: string;
+  analytics: boolean;
+}
 
+/**
+ * Bump whenever the banner text, the tools used or their purposes change.
+ * v2: first version with an informed, default-off analytics choice; the
+ * earlier `user-consent=true` cookies were given against a pre-ticked switch
+ * and are deliberately not carried over.
+ */
+export const CONSENT_VERSION = 2;
+
+/** Ask again after six months, in line with regulator guidance. */
+const CONSENT_DAYS = 180;
+
+const CONSENT_COOKIE = "user-consent";
+/** Cookies from earlier versions, removed on sight. */
+const LEGACY_COOKIES = ["user-preferences", "user-tracking"];
+
+const listeners = new Set<() => void>();
+
+export class CookieManager {
   /**
-   * Shared cookie attributes. `secure` is conditional: a secure cookie is
-   * silently dropped over plain http, so hard-coding it meant consent never
-   * persisted on localhost and the banner reappeared on every dev reload.
+   * `secure` is conditional: a secure cookie is silently dropped over plain
+   * http, so hard-coding it meant consent never persisted on localhost.
    */
   private static attributes(days: number): Cookies.CookieAttributes {
     return {
@@ -19,54 +42,52 @@ export class CookieManager {
     };
   }
 
-  // Check if user has given consent
-  static hasConsent(): boolean {
-    return Cookies.get(this.CONSENT_COOKIE) === "true";
-  }
-
-  // Set user consent
-  static setConsent(consent: boolean): void {
-    Cookies.set(this.CONSENT_COOKIE, consent.toString(), this.attributes(365));
-  }
-
-  // Initialize tracking session (only call after consent)
-  static initializeSession(): string {
-    let sessionId = Cookies.get(this.TRACKING_COOKIE);
-    if (!sessionId) {
-      sessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      Cookies.set(this.TRACKING_COOKIE, sessionId, this.attributes(1));
-    }
-    return sessionId;
-  }
-
-  // Check if user has made any consent decision (accept/decline)
-  static hasConsentDecision(): boolean {
-    return Cookies.get(this.CONSENT_COOKIE) !== undefined;
-  }
-
-  // Set user preferences
-  static setPreferences(preferences: Record<string, any>): void {
-    Cookies.set(this.PREFERENCES_COOKIE, JSON.stringify(preferences), this.attributes(365));
-  }
-
-  // Get user preferences
-  static getPreferences(): Record<string, any> {
-    const prefs = Cookies.get(this.PREFERENCES_COOKIE);
-    if (!prefs) return {};
+  /** The current, valid consent record, or null if the visitor must be asked. */
+  static getConsent(): ConsentRecord | null {
+    const raw = Cookies.get(CONSENT_COOKIE);
+    if (!raw) return null;
     try {
-      const parsed = JSON.parse(prefs);
-      return parsed && typeof parsed === "object" ? parsed : {};
+      const parsed = JSON.parse(raw);
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        parsed.v === CONSENT_VERSION &&
+        typeof parsed.analytics === "boolean"
+      ) {
+        return parsed as ConsentRecord;
+      }
     } catch {
-      // A truncated or hand-edited cookie must not throw: this is read on
-      // every tracked interaction, so it would take the page down with it.
-      return {};
+      // Legacy "true"/"false" values and hand-edited cookies land here.
     }
+    return null;
   }
 
-  // Clear all tracking data
-  static clearTrackingData(): void {
-    Cookies.remove(this.CONSENT_COOKIE);
-    Cookies.remove(this.TRACKING_COOKIE);
-    Cookies.remove(this.PREFERENCES_COOKIE);
+  /** Whether the visitor has answered the current version of the banner. */
+  static hasConsentDecision(): boolean {
+    return this.getConsent() !== null;
+  }
+
+  /** Whether the visitor has opted in to analytics. Defaults to false. */
+  static hasAnalyticsConsent(): boolean {
+    return this.getConsent()?.analytics === true;
+  }
+
+  /** Record a decision. Also clears cookies left by earlier versions. */
+  static saveConsent(choice: { analytics: boolean }): ConsentRecord {
+    const record: ConsentRecord = {
+      v: CONSENT_VERSION,
+      ts: new Date().toISOString(),
+      analytics: choice.analytics,
+    };
+    Cookies.set(CONSENT_COOKIE, JSON.stringify(record), this.attributes(CONSENT_DAYS));
+    LEGACY_COOKIES.forEach((name) => Cookies.remove(name));
+    listeners.forEach((fn) => fn());
+    return record;
+  }
+
+  /** Subscribe to consent changes; returns an unsubscribe function. */
+  static subscribe(fn: () => void): () => void {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
   }
 }

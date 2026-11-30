@@ -12,10 +12,7 @@ import { GoogleAnalytics } from "@/lib/googleAnalytics";
  * the same action again, and the specific wrapper added a third.
  */
 export const useAnalytics = () => {
-  const consented = () => {
-    if (!CookieManager.hasConsent()) return false;
-    return Boolean(CookieManager.getPreferences().analytics);
-  };
+  const consented = () => CookieManager.hasAnalyticsConsent();
 
   /** Runs `send` only when the visitor has consented to analytics. */
   const withConsent = (send: () => void) => {
@@ -59,9 +56,6 @@ export const useAnalytics = () => {
   const trackExternalLink = (url: string, label: string) =>
     withConsent(() => GoogleAnalytics.trackOutboundLink(url, label));
 
-  const trackConsentAction = (action: "accept" | "decline" | "customize") =>
-    withConsent(() => GoogleAnalytics.trackUserEngagement("cookie_consent", { action }));
-
   return {
     trackEvent,
     trackClick,
@@ -75,6 +69,5 @@ export const useAnalytics = () => {
     trackDetailView,
     trackFormInteraction,
     trackExternalLink,
-    trackConsentAction,
   };
 };

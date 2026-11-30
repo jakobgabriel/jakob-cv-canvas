@@ -20,6 +20,10 @@
   "analytics": {
     "googleAnalyticsId": "G-18VGL8XXHX"
   },
+  "legal": {
+    "imprintUrl": "",
+    "privacyUrl": ""
+  },
   "theme": {
     "primaryColor": "#246B65",
     "darkMode": true

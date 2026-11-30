@@ -28,9 +28,12 @@ const App: React.FC = () => {
     GoogleAnalytics.setTrackingId(config.analytics.googleAnalyticsId);
     GoogleAnalytics.init();
 
-    const preferences = CookieManager.getPreferences();
-    if (CookieManager.hasConsent() && preferences.analytics) {
+    if (CookieManager.hasAnalyticsConsent()) {
       GoogleAnalytics.enable();
+    } else {
+      // A returning visitor who withdrew, or whose consent expired or
+      // predates the current banner, must not keep old _ga cookies.
+      GoogleAnalytics.deleteCookies();
     }
   }, []);
 

@@ -18,6 +18,8 @@ import { NAV_SCROLL_OFFSET } from "@/lib/constants";
 import { useEffect, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useBooking } from "@/hooks/useBooking";
+import { openCookieSettings } from "@/lib/consent";
+import { LegalLinks } from "@/components/LegalLinks";
 import { TimelineSkeleton } from "@/components/skeletons/TimelineSkeleton";
 import { SkillsSkeleton } from "@/components/skeletons/SkillsSkeleton";
 
@@ -206,6 +208,19 @@ const Index = () => {
 
             <p className="mt-8 text-muted-foreground text-sm">
               © {new Date().getFullYear()} Jakob Gabriel. All rights reserved.
+            </p>
+            {/* Withdrawing consent has to be as easy as giving it, so the
+                settings are always one click away, not only via the
+                semi-transparent floating button. */}
+            <p className="mt-2 flex flex-wrap justify-center gap-x-3 text-xs text-muted-foreground">
+              <LegalLinks />
+              <button
+                type="button"
+                onClick={openCookieSettings}
+                className="underline underline-offset-2 hover:text-primary"
+              >
+                {t("cookies.settings")}
+              </button>
             </p>
           </div>
         </div>

@@ -11,6 +11,7 @@ import {
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { useContactForm } from "@/contexts/ContactFormContext";
+import { LegalLinks } from "@/components/LegalLinks";
 
 interface ValidationErrors {
   name?: string;
@@ -469,6 +470,12 @@ export const ContactFormModal = () => {
                 )}
                 {isSubmitting ? t('contact.form.sending') : t('contact.form.sendMessage')}
               </Button>
+
+              {/* Art. 13 GDPR: say who receives the data at the point it is collected. */}
+              <p className="text-xs text-muted-foreground text-center">
+                {t('contact.form.privacyNotice')}{' '}
+                <LegalLinks />
+              </p>
             </form>
           )}
         </div>
