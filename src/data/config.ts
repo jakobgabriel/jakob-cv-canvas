@@ -23,6 +23,14 @@ export interface Config {
   analytics: {
     googleAnalyticsId: string;
   };
+  /**
+   * Links to the Impressum and privacy policy. Shown in the cookie banner,
+   * the cookie settings and the footer once set; empty hides them.
+   */
+  legal: {
+    imprintUrl: string;
+    privacyUrl: string;
+  };
   theme: {
     primaryColor: string;
     darkMode: boolean;
@@ -37,6 +45,7 @@ const defaultConfig: Config = {
     multiLanguage: { enabled: false, defaultLanguage: "en" },
   },
   analytics: { googleAnalyticsId: "" },
+  legal: { imprintUrl: "", privacyUrl: "" },
   theme: { primaryColor: "", darkMode: false },
 };
 
@@ -65,5 +74,6 @@ export const config: Config = {
     },
   },
   analytics: { ...defaultConfig.analytics, ...raw.analytics },
+  legal: { ...defaultConfig.legal, ...raw.legal },
   theme: { ...defaultConfig.theme, ...raw.theme },
 };
